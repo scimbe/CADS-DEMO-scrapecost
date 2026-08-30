@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>scrapecost — gated content</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 4rem auto; padding: 0 1.5rem; color: #1a1a1a; }
+  .badge { display: inline-block; background: #e8f5e9; color: #1b5e20; padding: 0.2rem 0.6rem; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
+  footer { margin-top: 3rem; font-size: 0.85rem; color: #666; }
+</style>
+</head>
+<body>
+  <p class="badge">Proof-of-work solved — pass token valid for 15 minutes</p>
+  <h1>You're through the gate</h1>
+  <p>
+    This is the demo's actual content — ordinary HTML, exactly as readable by a script as by a
+    human, right now. That's deliberate: the gate you just solved doesn't try to tell a human
+    apart from a script. It can't — nothing can, reliably, once a session completes a real
+    browser handshake (see the research below for why).
+  </p>
+  <p>
+    What just happened instead: your browser burned real CPU cycles finding a partial SHA-256
+    collision before you got here. One visitor doing that once is a rounding error. A script
+    trying to scrape this whole site pays that cost on every single page — and the cost keeps
+    climbing the faster it requests new challenges, via the same IP-keyed rate limiter this
+    origin runs. That's the entire, honest scope: raise the price of bulk scraping, not stop
+    reading.
+  </p>
+  <p>Reload this page (or clear the <code>scrapecost_pass</code> cookie) to see the gate again.</p>
+
+  <footer>
+    <a href="/docs/RESEARCH.md">Why this doesn't (and can't) claim to stop AI from reading your
+    content</a> — the honest verdict this demo is built around.
+  </footer>
+</body>
+</html>

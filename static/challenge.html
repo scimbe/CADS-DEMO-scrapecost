@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>scrapecost — proof-of-work gate</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 4rem auto; padding: 0 1.5rem; color: #1a1a1a; }
+  #status { font-weight: 600; }
+  #bar { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; margin: 1rem 0; }
+  #bar-fill { height: 100%; width: 0%; background: #2a6df0; transition: width 0.2s; }
+  code { background: #f4f4f4; padding: 0.1rem 0.35rem; border-radius: 3px; }
+  footer { margin-top: 3rem; font-size: 0.85rem; color: #666; }
+</style>
+</head>
+<body>
+  <h1>One moment</h1>
+  <p id="status">Requesting a challenge&hellip;</p>
+  <div id="bar"><div id="bar-fill"></div></div>
+  <p id="detail" style="color:#666; font-size: 0.9rem;"></p>
+
+  <footer>
+    This page runs a real proof-of-work check in your browser before showing the content below.
+    It does not stop a script (or an LLM) from reading this page once solved — it makes doing
+    that at bulk, automated scale cost real compute. See <a href="/docs/RESEARCH.md">the honest
+    scope</a> for why.
+  </footer>
+
+<script>
+async function sha256hex(bytes) {
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return new Uint8Array(digest);
+}
+
+function leadingZeroBits(bytes) {
+  let bits = 0;
+  for (const byte of bytes) {
+    if (byte === 0) { bits += 8; continue; }
+    for (let shift = 7; shift >= 0; shift--) {
+      if (byte & (1 << shift)) return bits;
+      bits++;
+    }
+    return bits;
+  }
+  return bits;
+}
+
+async function solve(nonce, difficulty, onProgress) {
+  const enc = new TextEncoder();
+  let attempts = 0;
+  while (true) {
+    const solution = attempts.toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    const bytes = enc.encode(nonce + solution);
+    const digest = await sha256hex(bytes);
+    attempts++;
+    if (attempts % 500 === 0) {
+      onProgress(attempts);
+      await new Promise(r => setTimeout(r, 0)); // yield to the UI thread
+    }
+    if (leadingZeroBits(digest) >= difficulty) {
+      return { solution, attempts };
+    }
+  }
+}
+
+async function main() {
+  const statusEl = document.getElementById('status');
+  const detailEl = document.getElementById('detail');
+  const barFill = document.getElementById('bar-fill');
+
+  const chRes = await fetch('/challenge');
+  const ch = await chRes.json();
+  statusEl.textContent = `Solving a proof-of-work challenge (difficulty ${ch.difficulty})…`;
+  detailEl.textContent = `Estimated ~${Math.pow(2, ch.difficulty).toLocaleString()} average hash attempts.`;
+
+  const expected = Math.pow(2, ch.difficulty);
+  const started = performance.now();
+  const { solution, attempts } = await solve(ch.nonce, ch.difficulty, (n) => {
+    const pct = Math.min(100, (n / expected) * 100);
+    barFill.style.width = pct + '%';
+    detailEl.textContent = `${n.toLocaleString()} attempts so far…`;
+  });
+  const elapsedMs = performance.now() - started;
+
+  statusEl.textContent = 'Verifying…';
+  const solveRes = await fetch('/solve', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ nonce: ch.nonce, solution }),
+  });
+  const result = await solveRes.json();
+  if (result.ok) {
+    barFill.style.width = '100%';
+    statusEl.textContent = `Solved in ${attempts.toLocaleString()} attempts (${(elapsedMs/1000).toFixed(2)}s). Loading…`;
+    location.reload();
+  } else {
+    statusEl.textContent = 'Verification failed: ' + (result.error || 'unknown error');
+  }
+}
+
+main().catch(e => {
+  document.getElementById('status').textContent = 'Error: ' + e.message;
+});
+</script>
+</body>
+</html>
