@@ -37,6 +37,14 @@ curl -s http://127.0.0.1:8090/challenge
 for i in $(seq 1 20); do curl -s http://127.0.0.1:8090/challenge; echo; done
 ```
 
+## Watermarking & TDM opt-out
+
+Alongside the PoW/rate-limit access-cost layer above, this demo also carries a machine-readable
+text-and-data-mining opt-out (`/robots.txt`, `Tdm-Reservation`/`X-Robots-Tag` headers,
+`/.well-known/tdmrep.json`) and a per-session canary-phrase watermark woven into the gated content,
+logged to `ops/watermark-log.ndjson`. See [`docs/WATERMARKING.md`](docs/WATERMARKING.md) for the
+full reasoning (including the German/EU legal grounding) and honest caveats.
+
 ## Tests
 
 ```sh
@@ -47,13 +55,18 @@ pytest tests/
 ## Structure
 
 - `src/server.py` — the FastAPI origin: challenge issuance, solution verification, the
-  `KeyedRateLimiter`, signed pass tokens.
+  `KeyedRateLimiter`, signed pass tokens, TDM headers, canary-watermarked content serving.
+- `src/tdm.py` — the machine-readable TDM opt-out (robots.txt/tdmrep.json/header/meta generation).
+- `src/watermark.py` — the pluggable per-content-type watermark strategy registry + canary log.
 - `static/challenge.html` — the real, in-browser proof-of-work solver (vanilla JS, no build step).
 - `static/content.html` — the gated content, plain HTML once past the gate.
+- `static/theme.css` / `static/i18n.js` — bunsenbrenner.org shared look-and-feel + DE/EN toggle.
 - `docs/RESEARCH.md` — the honest-scope research this demo is built around, with codebase
   grounding against CADS-Tunnel and ct-agent's real source.
+- `docs/WATERMARKING.md` — the TDM opt-out / watermarking research and architecture.
 - `tests/` — real, run tests: a correct solution passes, a wrong one fails, difficulty actually
-  scales under repeated challenge requests.
+  scales under repeated challenge requests, TDM headers/files are well-formed, canaries are stable
+  per session and logged correctly.
 
 ## Manifest / packaging
 

@@ -117,3 +117,94 @@ def test_rate_limiter_window_expiry_resets_difficulty():
     # well past the window -- old hits should have aged out, leaving just this one fresh request
     reset = limiter.difficulty_for("bursty-ip", now=now + 100.0)
     assert reset == server_module.BASE_DIFFICULTY
+
+
+# --- TDM opt-out + watermarking -------------------------------------------------------------
+
+def test_robots_txt_disallows_known_tdm_crawlers():
+    client = TestClient(app)
+    res = client.get("/robots.txt")
+    assert res.status_code == 200
+    assert res.headers["content-type"].startswith("text/plain")
+    assert "User-agent: GPTBot" in res.text
+    assert "User-agent: CCBot" in res.text
+    assert "Disallow: /" in res.text
+    assert "User-agent: *" in res.text and "Allow: /" in res.text
+
+
+def test_tdmrep_json_is_well_formed():
+    client = TestClient(app)
+    res = client.get("/.well-known/tdmrep.json")
+    assert res.status_code == 200
+    body = res.json()
+    assert body["tdm-reservation"] == 1
+    assert "tdm-policy" in body and body["tdm-policy"].startswith("http")
+
+
+def test_every_response_carries_tdm_headers():
+    client = TestClient(app)
+    for path in ("/", "/robots.txt", "/.well-known/tdmrep.json", "/healthz"):
+        res = client.get(path)
+        assert res.headers.get("tdm-reservation") == "1"
+        assert "noai" in res.headers.get("x-robots-tag", "")
+
+
+def test_content_page_carries_tdm_meta_tag():
+    client = TestClient(app)
+    ch = client.get("/challenge").json()
+    solution = _solve(ch["nonce"], ch["difficulty"])
+    client.post("/solve", json={"nonce": ch["nonce"], "solution": solution})
+    res = client.get("/")
+    assert 'name="tdm-reservation"' in res.text
+
+
+def test_content_page_carries_a_canary_note_and_no_leftover_placeholder():
+    client = TestClient(app)
+    ch = client.get("/challenge").json()
+    solution = _solve(ch["nonce"], ch["difficulty"])
+    client.post("/solve", json={"nonce": ch["nonce"], "solution": solution})
+    res = client.get("/")
+    assert "canary-note" in res.text
+    assert "{{CANARY_NOTE}}" not in res.text
+
+
+def test_canary_is_stable_within_a_session_and_fresh_across_sessions(tmp_path, monkeypatch):
+    monkeypatch.setattr(server_module, "canary_log", server_module.CanaryLog(str(tmp_path / "wm.ndjson")))
+    client = TestClient(app)
+
+    ch1 = client.get("/challenge").json()
+    client.post("/solve", json={"nonce": ch1["nonce"], "solution": _solve(ch1["nonce"], ch1["difficulty"])})
+    first_view = client.get("/").text
+    second_view = client.get("/").text
+
+    def extract_canary(html: str) -> str:
+        start = html.index('data-canary="') + len('data-canary="')
+        return html[start:html.index('"', start)]
+
+    canary_a = extract_canary(first_view)
+    canary_b = extract_canary(second_view)
+    assert canary_a == canary_b  # same solved session -> same canary
+
+    client.cookies.clear()
+    ch2 = client.get("/challenge").json()
+    client.post("/solve", json={"nonce": ch2["nonce"], "solution": _solve(ch2["nonce"], ch2["difficulty"])})
+    third_view = client.get("/").text
+    canary_c = extract_canary(third_view)
+    assert canary_c != canary_a  # fresh solve -> fresh canary
+
+
+def test_canary_emission_is_logged(tmp_path, monkeypatch):
+    log_path = tmp_path / "wm.ndjson"
+    monkeypatch.setattr(server_module, "canary_log", server_module.CanaryLog(str(log_path)))
+    client = TestClient(app)
+    ch = client.get("/challenge").json()
+    client.post("/solve", json={"nonce": ch["nonce"], "solution": _solve(ch["nonce"], ch["difficulty"])})
+    client.get("/")
+
+    assert log_path.exists()
+    lines = log_path.read_text(encoding="utf-8").strip().splitlines()
+    assert len(lines) == 1
+    import json as _json
+    rec = _json.loads(lines[0])
+    assert "canary_id" in rec and "-" in rec["canary_id"]
+    assert "session_key" in rec and "client_ip" in rec and "issued_at" in rec

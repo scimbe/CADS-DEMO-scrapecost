@@ -2,29 +2,39 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
-<title>scrapecost — proof-of-work gate</title>
-<style>
-  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 4rem auto; padding: 0 1.5rem; color: #1a1a1a; }
-  #status { font-weight: 600; }
-  #bar { height: 8px; background: #eee; border-radius: 4px; overflow: hidden; margin: 1rem 0; }
-  #bar-fill { height: 100%; width: 0%; background: #2a6df0; transition: width 0.2s; }
-  code { background: #f4f4f4; padding: 0.1rem 0.35rem; border-radius: 3px; }
-  footer { margin-top: 3rem; font-size: 0.85rem; color: #666; }
-</style>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="tdm-reservation" content="1">
+<title data-i18n="doc_title">scrapecost — proof-of-work gate</title>
+<link rel="stylesheet" href="/static/theme.css" />
 </head>
 <body>
-  <h1>One moment</h1>
-  <p id="status">Requesting a challenge&hellip;</p>
-  <div id="bar"><div id="bar-fill"></div></div>
-  <p id="detail" style="color:#666; font-size: 0.9rem;"></p>
+  <div class="wrap">
+    <p class="badge" data-i18n="badge_html">Part of <a href="https://bunsenbrenner.org" target="_blank" rel="noopener">bunsenbrenner.org</a> — demo portfolio</p>
+    <h1 data-i18n="wait_h1">One moment</h1>
+    <p id="status" data-i18n="requesting">Requesting a challenge&hellip;</p>
+    <div id="bar"><div id="bar-fill"></div></div>
+    <p id="detail" class="detail"></p>
 
-  <footer>
-    This page runs a real proof-of-work check in your browser before showing the content below.
-    It does not stop a script (or an LLM) from reading this page once solved — it makes doing
-    that at bulk, automated scale cost real compute. See <a href="/docs/RESEARCH.md">the honest
-    scope</a> for why.
-  </footer>
+    <footer class="funding">
+      <p class="scope-note" data-i18n="scope_note">
+        This page runs a real proof-of-work check in your browser before showing the content below.
+        It does not stop a script (or an LLM) from reading this page once solved — it makes doing
+        that at bulk, automated scale cost real compute. See
+        <a href="/docs/RESEARCH.md" data-i18n="scope_link">the honest scope</a> for why. This site
+        also carries a machine-readable <a href="/robots.txt">TDM opt-out</a> and per-session
+        content watermarking — see <a href="/docs/WATERMARKING.md" data-i18n="wm_link">the watermarking write-up</a>.
+      </p>
+      <ul class="funding-links">
+        <li><a href="https://steady.page/plans/77a32d9c-c399-4ca1-9515-7a628c7a9413" target="_blank" rel="noopener" data-i18n="funding_member">Support as a member →</a></li>
+        <li><a href="https://buymeacoffee.com/bunsenbrenner" target="_blank" rel="noopener" data-i18n="funding_coffee">Buy me a coffee →</a></li>
+        <li><a href="https://github.com/scimbe/CADS-Tunnel" target="_blank" rel="noopener" data-i18n="funding_github">GitHub — feature requests, code review, issues →</a></li>
+      </ul>
+      <p class="legal">© Bunsenbrenner.org — Martin Becke</p>
+    </footer>
+  </div>
 
+  <button id="lang-toggle" class="lang-toggle" type="button" aria-label="Switch language">DE</button>
+  <script src="/static/i18n.js"></script>
 <script>
 async function sha256hex(bytes) {
   const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -69,19 +79,23 @@ async function main() {
 
   const chRes = await fetch('/challenge');
   const ch = await chRes.json();
-  statusEl.textContent = `Solving a proof-of-work challenge (difficulty ${ch.difficulty})…`;
-  detailEl.textContent = `Estimated ~${Math.pow(2, ch.difficulty).toLocaleString()} average hash attempts.`;
+  const solvingText = (window.I18N_CURRENT_LANG === 'de')
+    ? `Löse eine Proof-of-Work-Aufgabe (Schwierigkeit ${ch.difficulty})…`
+    : `Solving a proof-of-work challenge (difficulty ${ch.difficulty})…`;
+  statusEl.textContent = solvingText;
+  detailEl.textContent = `~${Math.pow(2, ch.difficulty).toLocaleString()}`
+    + (window.I18N_CURRENT_LANG === 'de' ? ' erwartete Hash-Versuche.' : ' estimated average hash attempts.');
 
   const expected = Math.pow(2, ch.difficulty);
   const started = performance.now();
   const { solution, attempts } = await solve(ch.nonce, ch.difficulty, (n) => {
     const pct = Math.min(100, (n / expected) * 100);
     barFill.style.width = pct + '%';
-    detailEl.textContent = `${n.toLocaleString()} attempts so far…`;
+    detailEl.textContent = n.toLocaleString() + (window.I18N_CURRENT_LANG === 'de' ? ' Versuche bisher…' : ' attempts so far…');
   });
   const elapsedMs = performance.now() - started;
 
-  statusEl.textContent = 'Verifying…';
+  statusEl.textContent = (window.I18N_CURRENT_LANG === 'de') ? 'Überprüfe…' : 'Verifying…';
   const solveRes = await fetch('/solve', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -90,10 +104,13 @@ async function main() {
   const result = await solveRes.json();
   if (result.ok) {
     barFill.style.width = '100%';
-    statusEl.textContent = `Solved in ${attempts.toLocaleString()} attempts (${(elapsedMs/1000).toFixed(2)}s). Loading…`;
+    const doneText = (window.I18N_CURRENT_LANG === 'de')
+      ? `Gelöst in ${attempts.toLocaleString()} Versuchen (${(elapsedMs/1000).toFixed(2)}s). Lade…`
+      : `Solved in ${attempts.toLocaleString()} attempts (${(elapsedMs/1000).toFixed(2)}s). Loading…`;
+    statusEl.textContent = doneText;
     location.reload();
   } else {
-    statusEl.textContent = 'Verification failed: ' + (result.error || 'unknown error');
+    statusEl.textContent = ((window.I18N_CURRENT_LANG === 'de') ? 'Fehler bei der Überprüfung: ' : 'Verification failed: ') + (result.error || 'unknown error');
   }
 }
 

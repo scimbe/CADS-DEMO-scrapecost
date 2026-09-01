@@ -1,0 +1,144 @@
+/* bunsenbrenner.org shared look-and-feel, ported verbatim (tokens/typography) per the portfolio-
+   wide branding requirement -- see docs/WATERMARKING.md and the demo-branding memory this repo
+   follows. Dark-first, with a light override, matching the main site's own convention. */
+
+:root {
+  --bg: #0c111d;
+  --panel: #141b2c;
+  --panel2: #1a2338;
+  --line: #2a3450;
+  --line-soft: #212a41;
+  --text: #eef1f7;
+  --muted: #8a93ad;
+  --muted2: #c3c9db;
+  --accent: #d98a4f;
+  --accent-soft: #a8683a;
+  --accent2: #5fb8ab;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f5f7fb;
+    --panel: #ffffff;
+    --panel2: #eef1f8;
+    --line: #d7deec;
+    --line-soft: #e3e8f3;
+    --text: #131a2c;
+    --muted: #5b6478;
+    --muted2: #333d54;
+    --accent: #b8672f;
+    --accent-soft: #8f4f24;
+    --accent2: #2f8a7d;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 2.5rem 1.25rem 4rem;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.55;
+}
+
+.wrap {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+h1 {
+  font-family: ui-serif, Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-size: clamp(1.6rem, 5vw, 2.1rem);
+  text-wrap: balance;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  background: var(--panel2);
+  border: 1px solid var(--line-soft);
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  font-size: 0.9em;
+}
+
+a { color: var(--accent2); }
+a:hover { color: var(--accent); }
+
+.badge {
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 1.5rem;
+}
+.badge a { color: var(--muted2); }
+
+.pill {
+  display: inline-block;
+  background: var(--panel2);
+  border: 1px solid var(--accent2);
+  color: var(--accent2);
+  padding: 0.25rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.canary-line {
+  font-size: 0.85rem;
+  color: var(--muted);
+  border-left: 2px solid var(--line);
+  padding-left: 0.75rem;
+}
+.canary-note code { color: var(--accent); }
+
+.detail { color: var(--muted); font-size: 0.9rem; }
+
+#bar { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; margin: 1rem 0; }
+#bar-fill { height: 100%; width: 0%; background: var(--accent2); transition: width 0.2s; }
+
+.research-link { margin-top: 2rem; }
+
+footer.funding {
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+footer.funding .scope-note { margin-bottom: 1.25rem; }
+.funding-links {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+}
+.funding-links a { font-weight: 600; }
+.legal { color: var(--muted2); font-size: 0.78rem; }
+
+.lang-toggle {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 6px;
+  padding: 0.35rem 0.7rem;
+  font-family: ui-monospace, SFMono-Regular, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.lang-toggle:hover { border-color: var(--accent2); }
+
+@media (max-width: 480px) {
+  body { padding: 1.5rem 1rem 3rem; }
+  .lang-toggle { top: 0.5rem; right: 0.5rem; }
+}

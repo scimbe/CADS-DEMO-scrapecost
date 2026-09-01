@@ -27,12 +27,22 @@ import time
 from collections import deque
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+import tdm
+from watermark import CanaryLog, registry as watermark_registry
+
 STATIC_DIR = os.path.join(os.path.dirname(__file__), "..", "static")
 DOCS_DIR = os.path.join(os.path.dirname(__file__), "..", "docs")
+OPS_DIR = os.path.join(os.path.dirname(__file__), "..", "ops")
+
+# Overridable for tests / non-standard deployments; defaults match this demo's own conventions.
+PUBLIC_BASE_URL = os.environ.get("SCRAPECOST_PUBLIC_BASE_URL", "https://scrapecost.bunsenbrenner.org")
+TDM_POLICY_URL = f"{PUBLIC_BASE_URL}/docs/WATERMARKING.md"
+
+canary_log = CanaryLog(os.path.join(OPS_DIR, "watermark-log.ndjson"))
 
 # A fresh secret per process start is fine here -- this is a demo, not a production auth system;
 # see docs/RESEARCH.md's own honest-scope framing. Real deployment would persist this.
@@ -93,8 +103,20 @@ class Solution(BaseModel):
 
 app = FastAPI(title="scrapecost", docs_url=None, redoc_url=None)
 app.mount("/docs", StaticFiles(directory=DOCS_DIR), name="docs")
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 rate_limiter = KeyedRateLimiter()
 _pending_nonces: dict[str, Challenge] = {}  # nonce -> Challenge, for /solve to look up difficulty
+
+
+@app.middleware("http")
+async def tdm_reservation_headers(request: Request, call_next):
+    """Machine-readable TDM opt-out on every response -- see src/tdm.py. Redundant with
+    robots.txt/tdmrep.json on purpose: Kneschke v. LAION affirmed all of these as valid, and this
+    demo leads with the belt-and-suspenders version rather than picking just one."""
+    response = await call_next(request)
+    response.headers["Tdm-Reservation"] = tdm.TDM_RESERVATION_HEADER
+    response.headers["X-Robots-Tag"] = tdm.X_ROBOTS_TAG_VALUE
+    return response
 
 
 def client_key(request: Request) -> str:
@@ -145,11 +167,36 @@ def leading_zero_bits(digest: bytes) -> int:
     return bits
 
 
+@app.get("/robots.txt")
+def robots_txt() -> PlainTextResponse:
+    return PlainTextResponse(tdm.robots_txt(TDM_POLICY_URL))
+
+
+@app.get("/.well-known/tdmrep.json")
+def tdmrep_json() -> JSONResponse:
+    return JSONResponse(tdm.tdmrep_json(PUBLIC_BASE_URL, TDM_POLICY_URL))
+
+
 @app.get("/")
 def index(request: Request) -> Response:
-    if verify_pass_token(request.cookies.get("scrapecost_pass")):
-        return FileResponse(os.path.join(STATIC_DIR, "content.html"))
-    return FileResponse(os.path.join(STATIC_DIR, "challenge.html"))
+    pass_token = request.cookies.get("scrapecost_pass")
+    if not verify_pass_token(pass_token):
+        return FileResponse(os.path.join(STATIC_DIR, "challenge.html"))
+
+    with open(os.path.join(STATIC_DIR, "content.html"), encoding="utf-8") as f:
+        content = f.read()
+
+    strategy = watermark_registry.get("text/html")
+    if strategy is not None:
+        # session_key: the pass-token's own nonce, so repeat views within the same solved session
+        # (15 min TTL) reuse one canary; a fresh solve gets a fresh one.
+        session_key = pass_token.split(":")[0] if pass_token else "unknown"
+        content, emission = strategy.embed(content, session_key, client_key(request))
+        canary_log.record(emission)
+    else:
+        content = content.replace("{{CANARY_NOTE}}", "")
+
+    return HTMLResponse(content)
 
 
 @app.get("/challenge")
